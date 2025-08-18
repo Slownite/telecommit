@@ -8,55 +8,9 @@ import sys
 import json
 import argparse
 import os
+import yaml
+from pathlib import Path
 from typing import Optional
-
-try:
-    import yaml
-except ImportError:
-    print("Error: PyYAML package not installed. Run: pip install pyyaml", file=sys.stderr)
-    sys.exit(1)
-
-CONFIG_DIR = os.path.expanduser("~/.config/telecommit")
-CONFIG_PATH = os.path.join(CONFIG_DIR, "config.yaml")
-
-
-def load_api_key(provider: str) -> Optional[str]:
-    """Load API key from config file."""
-    if not os.path.exists(CONFIG_PATH):
-        return None
-    
-    with open(CONFIG_PATH, 'r') as f:
-        try:
-            config = yaml.safe_load(f)
-        except yaml.YAMLError as e:
-            print(f"Error reading config file: {e}", file=sys.stderr)
-            return None
-    
-    return config.get(provider, {}).get("api_key")
-
-
-def save_api_key(provider: str, api_key: str):
-    """Save API key to config file."""
-    os.makedirs(CONFIG_DIR, exist_ok=True)
-    
-    config = {}
-    if os.path.exists(CONFIG_PATH):
-        with open(CONFIG_PATH, 'r') as f:
-            try:
-                config = yaml.safe_load(f)
-                if config is None:
-                    config = {}
-            except yaml.YAMLError as e:
-                print(f"Error reading config file, creating a new one: {e}", file=sys.stderr)
-                config = {}
-
-    if provider not in config:
-        config[provider] = {}
-    
-    config[provider]["api_key"] = api_key
-    
-    with open(CONFIG_PATH, 'w') as f:
-        yaml.dump(config, f)
 
 
 def run_command(cmd: list[str]) -> tuple[str, str, int]:
@@ -101,7 +55,22 @@ def get_git_status() -> str:
     return stdout
 
 
-def generate_commit_message_with_anthropic(diff_content: str, status_content: str, api_key: str) -> str:
+def load_config() -> dict:
+    """Load configuration from YAML file."""
+    config_path = Path.home() / ".config" / "telecommit" / "config.yaml"
+    
+    if not config_path.exists():
+        return {}
+    
+    try:
+        with open(config_path, 'r') as f:
+            return yaml.safe_load(f) or {}
+    except Exception as e:
+        print(f"Error reading config file: {e}", file=sys.stderr)
+        return {}
+
+
+def generate_commit_message_with_anthropic(diff_content: str, status_content: str) -> str:
     """Generate commit message using Anthropic Claude API."""
     try:
         import anthropic
@@ -109,7 +78,19 @@ def generate_commit_message_with_anthropic(diff_content: str, status_content: st
         print("Error: anthropic package not installed. Run: pip install anthropic", file=sys.stderr)
         sys.exit(1)
     
-    client = anthropic.Anthropic(api_key=api_key)
+    # Try to get API key from config file first, then environment variable
+    config = load_config()
+    api_key = None
+    
+    if 'anthropic' in config and 'api_key' in config['anthropic']:
+        api_key = config['anthropic']['api_key']
+    elif 'ANTHROPIC_API_KEY' in os.environ:
+        api_key = os.environ['ANTHROPIC_API_KEY']
+    
+    if api_key:
+        client = anthropic.Anthropic(api_key=api_key)
+    else:
+        client = anthropic.Anthropic()
     
     prompt = f"""Based on the following git diff and status, generate a concise and descriptive commit message.
 
@@ -129,7 +110,7 @@ Return only the commit message, no additional text."""
 
     try:
         message = client.messages.create(
-            model="claude-3-sonnet-20240229",
+            model="claude-sonnet-4-20250514",
             max_tokens=100,
             messages=[
                 {"role": "user", "content": prompt}
@@ -141,7 +122,7 @@ Return only the commit message, no additional text."""
         sys.exit(1)
 
 
-def generate_commit_message_with_openai(diff_content: str, status_content: str, api_key: str) -> str:
+def generate_commit_message_with_openai(diff_content: str, status_content: str) -> str:
     """Generate commit message using OpenAI API."""
     try:
         import openai
@@ -149,7 +130,7 @@ def generate_commit_message_with_openai(diff_content: str, status_content: str, 
         print("Error: openai package not installed. Run: pip install openai", file=sys.stderr)
         sys.exit(1)
     
-    client = openai.OpenAI(api_key=api_key)
+    client = openai.OpenAI()
     
     prompt = f"""Based on the following git diff and status, generate a concise and descriptive commit message.
 
@@ -203,13 +184,6 @@ def main():
     
     args = parser.parse_args()
     
-    # Get API key
-    api_key = load_api_key(args.provider)
-    if not api_key:
-        api_key = input(f"Enter your {args.provider.capitalize()} API key: ")
-        save_api_key(args.provider, api_key)
-        print(f"API key saved to {CONFIG_PATH}")
-
     # Check if we're in a git repository
     stdout, stderr, returncode = run_command(["git", "rev-parse", "--git-dir"])
     if returncode != 0:
@@ -229,9 +203,9 @@ def main():
     
     # Generate commit message
     if args.provider == "anthropic":
-        commit_message = generate_commit_message_with_anthropic(diff_content, status_content, api_key)
+        commit_message = generate_commit_message_with_anthropic(diff_content, status_content)
     else:
-        commit_message = generate_commit_message_with_openai(diff_content, status_content, api_key)
+        commit_message = generate_commit_message_with_openai(diff_content, status_content)
     
     print(f"Generated commit message: {commit_message}")
     

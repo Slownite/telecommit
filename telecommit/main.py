@@ -11,6 +11,7 @@ import os
 import yaml
 from pathlib import Path
 from typing import Optional
+import getpass
 
 
 def run_command(cmd: list[str]) -> tuple[str, str, int]:
@@ -55,12 +56,46 @@ def get_git_status() -> str:
     return stdout
 
 
+def create_config_file(config_path: Path) -> dict:
+    """Create a new config file by prompting for API key."""
+    print("No configuration file found. Setting up telecommit...")
+    print(f"Config will be saved to: {config_path}")
+    print("\nYou need an Anthropic API key to use telecommit.")
+    print("Get one at: https://console.anthropic.com/")
+    
+    api_key = getpass.getpass("Enter your Anthropic API key: ").strip()
+    
+    if not api_key:
+        print("No API key provided. Exiting.", file=sys.stderr)
+        sys.exit(1)
+    
+    config = {
+        'anthropic': {
+            'api_key': api_key
+        }
+    }
+    
+    # Create config directory if it doesn't exist
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    
+    # Save config file
+    try:
+        with open(config_path, 'w') as f:
+            yaml.dump(config, f, default_flow_style=False)
+        print(f"Configuration saved to {config_path}")
+    except Exception as e:
+        print(f"Error saving config file: {e}", file=sys.stderr)
+        sys.exit(1)
+    
+    return config
+
+
 def load_config() -> dict:
     """Load configuration from YAML file."""
     config_path = Path.home() / ".config" / "telecommit" / "config.yaml"
     
     if not config_path.exists():
-        return {}
+        return create_config_file(config_path)
     
     try:
         with open(config_path, 'r') as f:
@@ -150,7 +185,7 @@ Return only the commit message, no additional text."""
 
     try:
         response = client.chat.completions.create(
-            model="gpt-4",
+            model="gpt-5",
             messages=[
                 {"role": "user", "content": prompt}
             ],

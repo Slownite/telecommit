@@ -1,6 +1,6 @@
 # Telecommit
 
-Generate commit messages using GitHub CLI and LLM.
+Generate commit messages using Anthropic Claude.
 
 ## Installation
 
@@ -25,27 +25,22 @@ telecommit
 # Generate commit message for unstaged changes
 telecommit --unstaged
 
-# Use OpenAI instead of Anthropic
-telecommit --provider openai
-
 # Generate and commit automatically
 telecommit --commit
 ```
 
 ## Configuration
 
-Set your API keys as environment variables:
+The first time you run `telecommit`, it will prompt you to enter your Anthropic API key and save it to `~/.config/telecommit/config.yaml`.
+
+Alternatively, you can set the API key as an environment variable:
 
 ```bash
-# For Anthropic (default)
 export ANTHROPIC_API_KEY="your-api-key"
-
-# For OpenAI
-export OPENAI_API_KEY="your-api-key"
 ```
 
 ## Requirements
 
 - Git repository
 - Python 3.8+
-- API key for either Anthropic or OpenAI
+- Anthropic API key

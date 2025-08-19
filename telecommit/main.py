@@ -137,10 +137,11 @@ Git Diff:
 
 Generate a commit message that:
 1. Follow the Conventional Commits 1.0.0
-2. Starts with a verb in present tense (add, fix, update, remove, etc.)
-3. Is concise but descriptive
-4. Follows conventional commit format if applicable
-5. Is under 72 characters for the subject line
+2. Add the scope
+3. Starts with a verb in present tense (add, fix, update, remove, etc.)
+4. Is concise but descriptive
+5. Follows conventional commit format if applicable
+6. Is under 72 characters for the subject line
 
 Return only the commit message, no additional text."""
 
